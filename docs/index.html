@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Isometric West Metro</title>
+<meta name="claude:search" content="A giant isometric pixel-art map of the Twin Cities, from Maple Plain and Lake Minnetonka across Minneapolis to St. Paul. Pan, zoom, search for a lake, park or building, and jump around with a minimap. Looks like a retro city-builder game such as SimCity 2000, and is a western-suburbs take on Isometric NYC.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,500;0,700;0,900;1,600&display=swap">
+<style>
+:root{color-scheme:dark;--wood:#54351f;--deep:#3d2616;--cream:#fff3d4;--gold:#ffd166;--void:#1c3125}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--void);color:var(--cream);font:500 16px/1.4 Overpass,"Segoe UI",system-ui,sans-serif}
+#map{position:fixed;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
+#map.drag{cursor:grabbing}
+.sign{background:var(--wood);border:2px solid var(--cream);outline:4px solid var(--wood);border-radius:8px;box-shadow:0 6px 0 4px #0004}
+#head{position:fixed;left:18px;top:18px;width:min(330px,calc(100vw - 100px));padding:12px 14px 14px}
+h1{font-weight:900;font-size:25px;line-height:1.05;margin:2px 0 2px}
+#head p{margin:0 0 10px;font-size:15px}
+input{width:100%;height:44px;border:0;border-radius:5px;padding:4px 12px 0;font:inherit;color:#2b1a0e;background:var(--cream)}
+input::placeholder{color:#7b6248}
+#hits{list-style:none;margin:8px 0 0;padding:0;max-height:min(46vh,320px);overflow:auto}
+#hits:empty{display:none}
+#hits button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border-radius:4px;padding:6px 8px}
+#hits small{font-size:13px;opacity:.75;flex:none}
+#hits .on button,#hits button:hover{background:var(--cream);color:#2b1a0e}
+button{font:inherit;font-weight:700;color:inherit;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+#map:focus-visible{outline:none}
+#tools{position:fixed;right:18px;top:18px;display:grid;justify-items:end;gap:14px}
+#bar{display:flex}
+#bar button{width:44px;height:44px;background:none;display:grid;place-items:center}
+#bar button:hover,#bar [aria-pressed=true]{background:var(--cream);color:var(--wood)}
+#bar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#mini{display:block;width:264px;height:132px;cursor:crosshair;touch-action:none;background:var(--void)}
+#go{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:14px 18px 18px;overflow-x:auto;scrollbar-width:none;pointer-events:none}
+#go button{flex:none;height:44px;padding:3px 15px 0;background:var(--wood);border:2px solid var(--cream);border-radius:6px;box-shadow:0 0 0 3px var(--wood);pointer-events:auto}
+#go button:hover{background:var(--cream);color:var(--wood)}
+#note{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--deep);padding:6px 14px 4px;border-radius:5px;font-size:15px;white-space:nowrap}
+#note:empty{display:none}
+dialog{color:inherit;width:min(560px,calc(100vw - 40px));max-height:calc(100vh - 60px);overflow:auto;padding:22px 24px}
+dialog::backdrop{background:#0b1710aa}
+dialog h2{margin:0 0 8px;font-size:26px;font-weight:900;line-height:1.1}
+dialog p{margin:0 0 12px}
+dialog a{color:var(--gold)}
+dialog button{height:44px;padding:3px 20px 0;background:var(--cream);color:var(--wood);border-radius:5px}
+@media(max-width:760px){#head{width:min(250px,calc(100vw - 36px))}h1{font-size:21px}#mini{width:170px;height:85px}#bar{flex-wrap:wrap}}
+@media(max-width:560px){#head{right:18px;width:auto}#tools{top:auto;bottom:84px}#mini{width:176px;height:88px}}
+</style>
+</head>
+<body>
+<canvas id="map" tabindex="0" aria-label="Isometric map. Drag to pan, scroll to zoom, arrow keys to move."></canvas>
+<header id="head" class="sign">
+  <h1>Isometric West Metro</h1>
+  <p>Maple Plain to St. Paul</p>
+  <input id="find" type="search" placeholder="Find a lake, park or building" autocomplete="off" aria-label="Find a place">
+  <ul id="hits"></ul>
+</header>
+<div id="tools">
+  <div id="bar" class="sign">
+    <button id="zin" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zout" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="all" aria-label="See the whole map" title="See the whole map"><svg viewBox="0 0 24 24"><path d="M12 5 22 12 12 19 2 12z"/></svg></button>
+    <button id="names" aria-label="Place names" title="Place names" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M5 19 12 5l7 14M8 14h8"/></svg></button>
+    <button id="info" aria-label="About this map" title="About this map"><svg viewBox="0 0 24 24"><path d="M12 11v7M12 6v.2"/></svg></button>
+  </div>
+  <canvas id="mini" class="sign" aria-label="Minimap. Click to jump."></canvas>
+</div>
+<nav id="go" aria-label="Jump to"></nav>
+<div id="note" role="status">Unfolding the map…</div>
+<dialog id="about" class="sign">
+  <h2>About this map</h2>
+  <p>About 570 square miles of the Twin Cities, from Maple Plain to St. Paul, drawn as one isometric pixel-art picture. You are looking northwest, so north is up and to the right.</p>
+  <p>Footprints, roads, lakes, docks and ball fields are real. Roof colors and lawns are sampled from 2025 aerial photos, and trees stand where canopy was measured. Siding, windows, cars and boats are made up. Where no building height was on record, it is a guess.</p>
+  <p>The close-up view is drawn in your browser as you move, so a new neighborhood takes a moment to sharpen.</p>
+  <p>Drag to pan, scroll or pinch to zoom, or use the arrow, plus and minus keys. Inspired by <a href="https://isometric.nyc/">Isometric NYC</a>.</p>
+  <p>Data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> and Microsoft buildings, through <a href="https://overturemaps.org/">Overture Maps Foundation</a>. Imagery: USDA NAIP. Tree heights: Meta and World Resources Institute (CC BY 4.0).</p>
+  <button id="shut">Back to the map</button>
+</dialog>
+<script src="iso.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), cv = $('map'), cx = cv.getContext('2d'), mini = $('mini'), mx = mini.getContext('2d')
+const FW = 160000, FH = 80000, OY = -28800, NX = 16, NY = 9, TS = 512, PS = 2048, TOP = 7
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const at = (e, n) => [(e + n) * 2, e - n]
+const slug = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const GO = [['Wayzata', 13250, 14780, .5], ['Excelsior', 9330, 7760, .5], ['Maple Plain', 2050, 19050, .5], ['Lake Minnetonka', 10400, 11300, .07], ['Hopkins', 21450, 9900, .5], ['Ridgedale', 0, 0, .5, 'Ridgedale Center'], ['Downtown Minneapolis', 32700, 15520, .36], ['Target Field', 0, 0, .8, 'Target Field'], ['Chain of Lakes', 29700, 11600, .12], ['State Capitol', 0, 0, .8, 'Minnesota State Capitol'], ['Downtown St. Paul', 46300, 12400, .4]]
+let W, H, D, places = [], names = true, dirty = true, have = new Set(), fly = null
+let v = { x: at(13250, 14780)[0], y: at(13250, 14780)[1], s: .5 }
+try { const o = JSON.parse(sessionStorage.getItem('view')); if (o && o.s > 0) v = o } catch {}
+const fit = () => Math.min(W / 160000, H / 80000)
+const clamp = () => { v.s = Math.max(fit() * .92, Math.min(4, v.s)); v.x = Math.max(0, Math.min(FW, v.x)); v.y = Math.max(OY, Math.min(OY + FH, v.y)) }
+const touch = () => { dirty = true }
+
+const over = new Image(); over.onload = () => { touch(); $('note').textContent = '' }; over.src = 'tiles/overview.webp'
+const imgs = new Map(), live = new Map(), jobs = new Map()
+const pre = (k, x, y) => { const id = k + '/' + x + '-' + y; if (!have.has(id)) return null; let t = imgs.get(id); if (!t) { t = new Image(); t.decoding = 'async'; t.onload = () => { t.ok = true; touch() }; t.onerror = () => setTimeout(() => imgs.delete(id), 3000); t.src = 'tiles/' + id + '.webp'; imgs.set(id, t) } return t.ok ? t : null }
+const cap = Math.min(innerWidth, innerHeight) < 600 ? 90 : 220
+const crew = []
+let failed = 0
+const spawn = () => { const w = new Worker('worker.js'); w.job = null; w.onmessage = ({ data }) => { const j = w.job; w.job = null; if (j) { jobs.delete(j.id); if (data.error) { failed++; console.warn('tile', j.id, data.error); live.set(j.id, { bad: performance.now() }) } else { live.set(j.id, data.empty ? { empty: true } : { bmp: data.bmp }); while (live.size > cap) { const [k, o] = live.entries().next().value; o.bmp?.close(); live.delete(k) } } } touch(); feed() }; w.onerror = e => { console.warn('worker', e.message); const j = w.job; w.job = null; if (j) { jobs.delete(j.id); live.set(j.id, { bad: performance.now() }) } }; crew.push(w) }
+for (let i = 0; i < Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)); i++) spawn()
+let want = []
+const feed = () => { for (const w of crew) { if (w.job) continue; const j = want.find(j => !jobs.has(j.id) && !live.has(j.id)); if (!j) return; jobs.set(j.id, 1); w.job = j; w.postMessage({ id: j.id, k: j.k, x: j.x, y: j.y, size: TS, nx: NX, ny: NY }) } }
+
+function draw() {
+  dirty = false
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#1c3125'; cx.fillRect(0, 0, cv.width, cv.height)
+  const S = v.s * D, X = x => (x - v.x) * S + cv.width / 2, Y = y => (y - v.y) * S + cv.height / 2
+  const lv = Math.max(0, Math.min(TOP, Math.floor(-Math.log2(v.s) + .02)))
+  const x0 = v.x - W / 2 / v.s, x1 = v.x + W / 2 / v.s, y0 = v.y - H / 2 / v.s, y1 = v.y + H / 2 / v.s
+  const smooth = k => { const q = S * 2 ** k; cx.imageSmoothingEnabled = q < 2.5 && Math.abs(q - Math.round(q)) > .01; cx.imageSmoothingQuality = 'high' }
+  const put = (t, a, b, z) => { const l = Math.round(X(a)), u = Math.round(Y(b)); cx.drawImage(t, l, u, Math.round(X(a + z)) - l, Math.round(Y(b + z)) - u) }
+  if (over.complete && over.naturalWidth) { cx.imageSmoothingEnabled = true; cx.drawImage(over, X(0), Y(OY), FW * S, FH * S) }
+  const layer = k => { const z = PS << k; smooth(k); let all = true; for (let y = Math.floor((y0 - OY) / z); y <= (y1 - OY) / z; y++) for (let x = Math.floor(x0 / z); x <= x1 / z; x++) { const t = pre(k, x, y); if (t) put(t, x * z, y * z + OY, z); else if (have.has(k + '/' + x + '-' + y)) all = false } return all }
+  want = []
+  if (lv >= 2 && lv < TOP) { for (let k = 6; k >= lv; k--) layer(k) }
+  else if (lv < 2) {
+    const z = TS << lv, T = []; let all = true
+    for (let y = Math.floor(y0 / z); y <= y1 / z; y++) for (let x = Math.floor(x0 / z); x <= x1 / z; x++) {
+      const id = lv + '/' + x + '/' + y, t = live.get(id)
+      if (t && t.bad && performance.now() - t.bad > 4000) live.delete(id)
+      if (t && !t.bad) { live.delete(id); live.set(id, t); if (t.bmp) T.push([t.bmp, x * z, y * z]) }
+      else { all = false; want.push({ id, k: lv, x, y, d: Math.hypot((x + .5) * z - v.x, ((y + .5) * z - v.y) * 1.6) }) }
+    }
+    if (!all) { layer(4); layer(3); layer(2) }
+    smooth(lv)
+    for (const t of T) put(...t, z)
+    want.sort((a, b) => a.d - b.d); feed()
+  }
+  if (names) label(X, Y)
+  minimap(x0, x1, y0, y1)
+}
+function label(X, Y) {
+  const s = v.s, low = s < .014 ? 7 : s < .04 ? 6 : s < .09 ? 5 : s < .2 ? 4 : s < .45 ? 3 : s < .9 ? 2 : 1, hit = []
+  cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'
+  for (const p of places) {
+    if (p[4] < low) break
+    if (p[1] === 'city' && s > .6 || p[1] === 'hood' && s > .8) continue
+    const [a, b] = p.at, x = X(a), y = Y(b)
+    if (x < -150 || y < -20 || x > cv.width + 150 || y > cv.height + 20) continue
+    const city = p[1] === 'city', water = p[1] === 'water', z = (city ? p[4] > 7 ? 24 : p[4] > 6 ? 18 : 15 : p[4] > 4 ? 16 : 14) * D
+    cx.font = `${water ? 'italic 600' : city ? 900 : 700} ${z}px Overpass, sans-serif`
+    const w = (p.w ??= cx.measureText(p[0]).width / z) * z / 2 + 8 * D, h = z * .75
+    if (hit.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + h)) continue
+    hit.push([x, y, w, h])
+    cx.lineWidth = 4.5 * D; cx.strokeStyle = water ? '#17415ecc' : p[1] === 'park' ? '#1f4420dd' : '#2b1a0edd'; cx.fillStyle = water ? '#d9f1ff' : p[1] === 'park' ? '#e2f7c8' : '#fff3d4'
+    cx.strokeText(p[0], x, y); cx.fillText(p[0], x, y)
+    if (hit.length > 70) break
+  }
+}
+function minimap(x0, x1, y0, y1) {
+  const w = mini.width, h = mini.height, k = w / FW
+  mx.clearRect(0, 0, w, h); if (over.naturalWidth) mx.drawImage(over, 0, 0, w, h)
+  const a = Math.max(8 * D, (x1 - x0) * k), b = Math.max(5 * D, (y1 - y0) * k)
+  mx.lineWidth = 2 * D; mx.strokeStyle = '#ffd166'; mx.strokeRect(v.x * k - a / 2, (v.y - OY) * k - b / 2, a, b)
+}
+function size() { D = Math.min(3, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D); mini.width = mini.clientWidth * D; mini.height = mini.clientHeight * D; clamp(); touch() }
+addEventListener('resize', size); size()
+let kept = 0
+const tick = t => { if (fly) { const q = Math.min(1, (t - fly.t) / fly.d), e = q < .5 ? 4 * q ** 3 : 1 - (2 - 2 * q) ** 3 / 2, a = fly.a, b = fly.b, dip = Math.sin(Math.PI * e) * fly.dip; v.x = a.x + (b.x - a.x) * e; v.y = a.y + (b.y - a.y) * e; v.s = Math.exp(Math.log(a.s) + (Math.log(b.s) - Math.log(a.s)) * e - dip); if (q >= 1) { v = { ...b }; fly = null } touch() } if (dirty) draw(); if (t - kept > 1000) { kept = t; try { sessionStorage.setItem('view', JSON.stringify(v)) } catch {} } requestAnimationFrame(tick) }
+const go = (x, y, s) => { const b = { x, y, s }, d = Math.hypot(x - v.x, y - v.y) * Math.min(v.s, s) / W; if (calm) { v = b; clamp(); touch() } else fly = { a: { ...v }, b, t: performance.now(), d: 500 + Math.min(1500, d * 220), dip: Math.min(2.6, Math.log1p(d) * .8) } }
+const zoom = (f, px = W / 2, py = H / 2) => { fly = null; const a = v.x + (px - W / 2) / v.s, b = v.y + (py - H / 2) / v.s; v.s *= f; clamp(); v.x = a - (px - W / 2) / v.s; v.y = b - (py - H / 2) / v.s; clamp(); touch() }
+const step = d => { const n = 2 ** (d > 0 ? Math.floor(Math.log2(v.s) + 1.01) : Math.ceil(Math.log2(v.s) - 1.01)); go(v.x, v.y, Math.max(fit() * .92, Math.min(4, n))) }
+
+const P = new Map(); let gap = 0
+cv.addEventListener('pointerdown', e => { fly = null; cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); cv.classList.add('drag'); $('hits').replaceChildren(); gap = 0 })
+cv.addEventListener('pointermove', e => { const o = P.get(e.pointerId); if (!o) return; const n = P.size; v.x -= (e.clientX - o[0]) / v.s / n; v.y -= (e.clientY - o[1]) / v.s / n; P.set(e.pointerId, [e.clientX, e.clientY]); if (n === 2) { const [a, b] = [...P.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoom(g / gap, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); gap = g } clamp(); touch() })
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => { P.delete(e.pointerId); gap = 0; if (!P.size) cv.classList.remove('drag') })
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * (e.ctrlKey ? .012 : .0045)), e.clientX, e.clientY) }, { passive: false })
+cv.addEventListener('dblclick', e => { const x = v.x + (e.clientX - W / 2) / v.s, y = v.y + (e.clientY - H / 2) / v.s; go(x, y, Math.min(4, v.s * 2)) })
+cv.addEventListener('keydown', e => { const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { fly = null; v.x += m[0] * 90 / v.s; v.y += m[1] * 90 / v.s; clamp(); touch(); e.preventDefault() } else if (e.key === '+' || e.key === '=') step(1); else if (e.key === '-') step(-1) })
+const jump = e => { if (e.type === 'pointermove' && !e.buttons) return; const r = mini.getBoundingClientRect(); fly = null; v.x = (e.clientX - r.left - mini.clientLeft) / mini.clientWidth * FW; v.y = (e.clientY - r.top - mini.clientTop) / mini.clientHeight * FH + OY; clamp(); touch() }
+mini.addEventListener('pointerdown', jump); mini.addEventListener('pointermove', jump)
+$('zin').onclick = () => step(1); $('zout').onclick = () => step(-1); $('all').onclick = () => go(FW / 2, OY + FH / 2, fit() * .96)
+$('names').onclick = () => { names = !names; $('names').setAttribute('aria-pressed', names); touch() }
+$('info').onclick = () => $('about').showModal(); $('shut').onclick = () => $('about').close()
+$('about').onclick = e => { if (e.target === $('about')) $('about').close() }
+
+const KIND = { city: 'City', hood: 'Neighborhood', water: 'Water', park: 'Park', place: 'Place' }
+const visit = p => go(...p.at, p[1] === 'city' ? .4 : p[1] === 'water' ? p[4] > 5 ? .07 : p[4] > 3 ? .16 : .4 : p[1] === 'park' ? p[4] > 2 ? .22 : .5 : 1)
+const mark = n => { if (location.hash.slice(1) !== n) try { history.replaceState(null, '', '#' + n) } catch {} }
+let sel = 0
+const list = () => { const q = $('find').value.trim().toLowerCase(), o = q ? places.filter(p => p.low.includes(q)).sort((a, b) => b.low.startsWith(q) - a.low.startsWith(q) || b[4] - a[4]).slice(0, 8) : []; sel = 0; $('hits').replaceChildren(...o.map((p, i) => { const l = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), k = document.createElement('small'); t.textContent = p[0]; k.textContent = KIND[p[1]]; b.append(t, k); l.append(b); l.className = i ? '' : 'on'; b.onclick = () => { visit(p); mark(slug(p[0])); $('find').value = p[0]; $('hits').replaceChildren() }; return l })); if (q && !o.length && places.length) { const l = document.createElement('li'); l.textContent = 'Nothing by that name on this map.'; $('hits').append(l) } }
+$('find').oninput = list
+$('find').onkeydown = e => { const o = [...$('hits').children].filter(l => l.firstElementChild); if (e.key === 'Escape') { $('hits').replaceChildren(); cv.focus() } if (!o.length) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { sel = (sel + (e.key === 'ArrowDown' ? 1 : o.length - 1)) % o.length; o.forEach((l, i) => l.className = i === sel ? 'on' : ''); e.preventDefault() } if (e.key === 'Enter') { o[sel].firstElementChild.click(); $('find').blur() } }
+$('go').append(...GO.map(g => { const b = document.createElement('button'); b.textContent = g[0]; b.onclick = () => { const p = g[4] && places.find(p => p[0] === g[4]); go(...(p ? p.at : at(g[1], g[2])), g[3]); mark(slug(g[0])) }; return b }))
+const route = () => { const n = location.hash.slice(1); if (!n) return; const i = GO.findIndex(g => slug(g[0]) === n); if (i >= 0) return $('go').children[i].click(); const p = places.find(p => slug(p[0]) === n); if (p) visit(p) }
+addEventListener('hashchange', route)
+const json = u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json() })
+json('tiles/tiles.json').then(a => { have = new Set(a); touch() }).catch(e => console.warn(e))
+json('data/places.json').then(a => { places = a; for (const p of a) { p.at = at(p[2], p[3]); p.low = p[0].toLowerCase() } touch(); route(); if ($('find').value) list() }).catch(e => { console.warn(e); $('note').textContent = 'Place names did not load. The map still works.' })
+document.fonts?.ready.then(() => { for (const p of places) delete p.w; touch() })
+requestAnimationFrame(tick)
+}
+</script>
+</body>
+</html>

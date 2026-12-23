@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+/data/
+/raw/
+/l2/
+.DS_Store
